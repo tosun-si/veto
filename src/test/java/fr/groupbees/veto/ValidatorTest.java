@@ -83,7 +83,7 @@ class ValidatorTest {
 
         // Then.
         assertThat(result.violations()).containsExactly(new Violation("age", "must be between 0 and 150", 200, null));
-        assertThat(result.violations().getFirst().failure()).isEmpty();
+        assertThat(result.violations().get(0).failure()).isEmpty();
     }
 
     @Test
@@ -216,7 +216,7 @@ class ValidatorTest {
 
         // Then.
         assertThat(messages(result)).containsExactly("condition could not be evaluated");
-        assertThat(result.violations().getFirst().failure()).containsInstanceOf(NullPointerException.class);
+        assertThat(result.violations().get(0).failure()).containsInstanceOf(NullPointerException.class);
     }
 
     @Test
@@ -234,7 +234,7 @@ class ValidatorTest {
 
         // Then.
         assertThat(result.violations()).containsExactly(Violation.of("", "start must be before end", period));
-        assertThat(result.violations().getFirst()).hasToString("start must be before end");
+        assertThat(result.violations().get(0)).hasToString("start must be before end");
     }
 
     @Test
@@ -248,7 +248,7 @@ class ValidatorTest {
 
         // Then: a violation, the bug of the predicate stays visible with the cause.
         assertThat(messages(result)).containsExactly("street: must not be empty");
-        assertThat(result.violations().getFirst().failure()).containsInstanceOf(NullPointerException.class);
+        assertThat(result.violations().get(0).failure()).containsInstanceOf(NullPointerException.class);
     }
 
     @Test
@@ -322,21 +322,6 @@ class ValidatorTest {
     }
 
     @Test
-    void givenValidationResult_whenPatternMatching_thenEachCaseHandled() {
-        // Given.
-        var result = PERSON_VALIDATOR.validate(new Person("", "Ibrahimovic", 45, validAddress()));
-
-        // When.
-        var response = switch (result) {
-            case Valid<Person>(var person) -> "201 " + person.firstName();
-            case Invalid<Person>(var violations) -> "400 " + violations;
-        };
-
-        // Then.
-        assertThat(response).isEqualTo("400 [firstName: must not be blank]");
-    }
-
-    @Test
     void givenRulesWithChecks_whenValidate_thenTheDefaultMessagesOfTheChecks() {
         // Given: no message, the one of the first failing check.
         var validator = Validator.of(Person.class)
@@ -365,7 +350,7 @@ class ValidatorTest {
 
         // Then.
         assertThat(messages(result)).containsExactly("address.street: must not be blank");
-        assertThat(result.violations().getFirst().failure()).containsInstanceOf(NullPointerException.class);
+        assertThat(result.violations().get(0).failure()).containsInstanceOf(NullPointerException.class);
     }
 
     @Test

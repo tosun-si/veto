@@ -10,10 +10,10 @@
     <packaging>jar</packaging>
 
     <name>Veto</name>
-    <description>Immutable, composable and functional validation for Java 21+, without dependencies.</description>
+    <description>Immutable and composable validation for Java 17+, without dependencies.</description>
 
     <properties>
-        <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <junit.version>5.13.4</junit.version>
         <assertj.version>3.27.6</assertj.version>
@@ -64,4 +64,41 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- On a JDK 21+, the tests also cover the Java 21 syntax (switch with record patterns on the result). The
+             main code stays compiled for Java 17. -->
+        <profile>
+            <id>java21</id>
+            <activation>
+                <jdk>[21,)</jdk>
+            </activation>
+            <properties>
+                <maven.compiler.testRelease>21</maven.compiler.testRelease>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <version>3.6.1</version>
+                        <executions>
+                            <execution>
+                                <id>add-java21-tests</id>
+                                <phase>generate-test-sources</phase>
+                                <goals>
+                                    <goal>add-test-source</goal>
+                                </goals>
+                                <configuration>
+                                    <sources>
+                                        <source>src/test/java21</source>
+                                    </sources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

@@ -93,7 +93,7 @@ public final class Check<T> implements Predicate<T> {
      * The message of the check, the one of its first step when combined.
      */
     public String message() {
-        return steps.getFirst().message();
+        return steps.get(0).message();
     }
 
     /**

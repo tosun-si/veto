@@ -1,10 +1,10 @@
 # Veto
 
-**Immutable and composable validation for Java 21+, without dependencies.**
+**Immutable and composable validation for Java 17+, without dependencies.**
 
 Veto validates your objects with a fluent chain of rules built on plain `java.util.function.Predicate`s. All the
 rules are evaluated and every violation is returned, with the path of the invalid field. The result is a sealed
-type that you handle with pattern matching.
+type: handle it with `fold`, or with pattern matching on Java 21+.
 
 ```java
 static final Validator<Person> PERSON = Validator.of(Person.class)
@@ -16,10 +16,11 @@ static final Validator<Person> PERSON = Validator.of(Person.class)
         .each("cars", Person::cars, car -> car
                 .rule("brand", Car::brand, notBlank()));
 
-switch (PERSON.validate(person)) {
+switch (PERSON.validate(person)) {                          // Java 21+
     case Valid<Person>(var valid) -> save(valid);
     case Invalid<Person>(var violations) -> badRequest(violations);
 }
+// Java 17: PERSON.validate(person).fold(violations -> badRequest(violations), valid -> save(valid));
 // [age: must be an adult, address.zipCode: must match \d{5}, cars[1].brand: must not be blank]
 ```
 
@@ -28,11 +29,11 @@ switch (PERSON.validate(person)) {
 Veto started from a functional `Validator` that [Rémi Forax](https://github.com/forax) showed at the Paris JUG: a
 fluent chain of `validate(projection, predicate, message)` calls, accumulating the error messages. Veto keeps that
 style and builds on it: immutable and reusable validators, nested objects and collections with paths, default
-messages, a sealed result and Java 21 pattern matching.
+messages, a sealed result and pattern matching.
 
 ## Installation
 
-Java 21 or later. No runtime dependency.
+Java 17 or later. No runtime dependency. The pattern matching on the result needs Java 21+.
 
 ```xml
 <dependency>
@@ -146,7 +147,7 @@ result.fold(violations -> badRequest(violations), person -> created(person));
 result.getOrElseThrow();                               // the value, or a ValidationException with all the violations
 ```
 
-A `switch` on the result must handle both cases: forgetting `Invalid` is a compilation error ("the switch expression
+On Java 21+, a `switch` on the result must handle both cases: forgetting `Invalid` is a compilation error ("the switch expression
 does not cover all possible input values"), not a bug found in production. No checked exception is involved.
 
 `Validation.combine` accumulates the violations of independent validations and builds a value only when all of them
@@ -205,8 +206,8 @@ for example, gives a violation, with the exception as `cause` so a bug in a rule
 - **[YAVI](https://github.com/making/yavi)** is a mature functional validator, broader than Veto: i18n messages,
   arguments validation, Kotlin DSL, Spring integration. Choose it if you need these features today.
 - **Veto** makes different choices:
-  - Java 21 native: a sealed result and record patterns, so a `switch` on the result that forgets a case doesn't
-    compile;
+  - built for modern Java: records and a sealed result, with pattern matching on Java 21+, so a `switch` on the
+    result that forgets a case doesn't compile;
   - the extension point is a plain `Predicate`: your own predicates are first class, there is no constraint DSL to
     learn;
   - a small API, readable in a few minutes, and no dependency.

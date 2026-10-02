@@ -14,6 +14,9 @@ import static java.util.Objects.requireNonNull;
  * <p>Immutable. The results can be combined with {@link #combine}: all the violations are accumulated, the value is
  * built only when every result is valid.
  *
+ * <p>On Java 17, use {@link #fold}, {@link #map} or {@link #getOrElseThrow()}. On Java 21+, a {@code switch} with
+ * record patterns, the compiler checking that both cases are handled:
+ *
  * <pre>{@code
  * switch (validator.validate(person)) {
  *     case Valid<Person>(var value) -> save(value);
@@ -66,10 +69,11 @@ public sealed interface Validation<T> permits Validation.Valid, Validation.Inval
     default <R> Validation<R> map(Function<? super T, ? extends R> mapper) {
         requireNonNull(mapper, "mapper");
 
-        return switch (this) {
-            case Valid<T>(var value) -> valid(mapper.apply(value));
-            case Invalid<T>(var violations) -> invalid(violations);
-        };
+        if (this instanceof Valid<T> valid) {
+            return valid(mapper.apply(valid.value()));
+        }
+
+        return invalid(violations());
     }
 
     /**
@@ -79,28 +83,31 @@ public sealed interface Validation<T> permits Validation.Valid, Validation.Inval
     default <R> Validation<R> flatMap(Function<? super T, ? extends Validation<R>> mapper) {
         requireNonNull(mapper, "mapper");
 
-        return switch (this) {
-            case Valid<T>(var value) -> mapper.apply(value);
-            case Invalid<T>(var violations) -> invalid(violations);
-        };
+        if (this instanceof Valid<T> valid) {
+            return mapper.apply(valid.value());
+        }
+
+        return invalid(violations());
     }
 
     default <R> R fold(Function<? super List<Violation>, ? extends R> onInvalid,
                        Function<? super T, ? extends R> onValid) {
-        return switch (this) {
-            case Valid<T>(var value) -> onValid.apply(value);
-            case Invalid<T>(var violations) -> onInvalid.apply(violations);
-        };
+        if (this instanceof Valid<T> valid) {
+            return onValid.apply(valid.value());
+        }
+
+        return onInvalid.apply(violations());
     }
 
     /**
      * Returns the value, or throws a {@link ValidationException} with all the violations.
      */
     default T getOrElseThrow() {
-        return switch (this) {
-            case Valid<T>(var value) -> value;
-            case Invalid<T>(var violations) -> throw new ValidationException(violations);
-        };
+        if (this instanceof Valid<T> valid) {
+            return valid.value();
+        }
+
+        throw new ValidationException(violations());
     }
 
     /**
@@ -110,8 +117,8 @@ public sealed interface Validation<T> permits Validation.Valid, Validation.Inval
     static <A, B, R> Validation<R> combine(Validation<A> first,
                                            Validation<B> second,
                                            BiFunction<? super A, ? super B, ? extends R> combiner) {
-        if (first instanceof Valid<A>(var a) && second instanceof Valid<B>(var b)) {
-            return valid(combiner.apply(a, b));
+        if (first instanceof Valid<A> a && second instanceof Valid<B> b) {
+            return valid(combiner.apply(a.value(), b.value()));
         }
 
         return invalid(concat(first.violations(), second.violations()));
@@ -121,8 +128,8 @@ public sealed interface Validation<T> permits Validation.Valid, Validation.Inval
                                               Validation<B> second,
                                               Validation<C> third,
                                               Function3<? super A, ? super B, ? super C, ? extends R> combiner) {
-        if (first instanceof Valid<A>(var a) && second instanceof Valid<B>(var b) && third instanceof Valid<C>(var c)) {
-            return valid(combiner.apply(a, b, c));
+        if (first instanceof Valid<A> a && second instanceof Valid<B> b && third instanceof Valid<C> c) {
+            return valid(combiner.apply(a.value(), b.value(), c.value()));
         }
 
         return invalid(concat(first.violations(), second.violations(), third.violations()));
@@ -143,9 +150,10 @@ public sealed interface Validation<T> permits Validation.Valid, Validation.Inval
         var values = new ArrayList<T>();
         var violations = new ArrayList<Violation>();
         for (Validation<? extends T> validation : validations) {
-            switch (validation) {
-                case Valid<? extends T>(var value) -> values.add(value);
-                case Invalid<? extends T>(var elementViolations) -> violations.addAll(elementViolations);
+            if (validation instanceof Valid<? extends T> valid) {
+                values.add(valid.value());
+            } else {
+                violations.addAll(validation.violations());
             }
         }
 
