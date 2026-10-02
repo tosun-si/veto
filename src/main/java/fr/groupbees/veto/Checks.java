@@ -1,6 +1,7 @@
 package fr.groupbees.veto;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -13,6 +14,25 @@ import static java.util.Objects.requireNonNull;
 public final class Checks {
 
     private Checks() {
+    }
+
+    /**
+     * Passes when all the predicates pass, evaluated in order and stopping at the first failure. Mixes predicates of
+     * different types, the type being inferred from the rule: {@code all(notBlank(), not(String::isEmpty))}.
+     */
+    @SafeVarargs
+    public static <T> Predicate<T> all(Predicate<? super T>... predicates) {
+        var all = List.of(predicates);
+        return value -> all.stream().allMatch(predicate -> predicate.test(value));
+    }
+
+    /**
+     * Passes when at least one predicate passes, evaluated in order and stopping at the first success.
+     */
+    @SafeVarargs
+    public static <T> Predicate<T> any(Predicate<? super T>... predicates) {
+        var any = List.of(predicates);
+        return value -> any.stream().anyMatch(predicate -> predicate.test(value));
     }
 
     public static <T> Predicate<T> notNull() {

@@ -14,20 +14,22 @@ import static java.util.Objects.requireNonNull;
  * {@link #each}, {@link #when}, {@link #and}).
  *
  * <p>The validation never throws because of the validated object: a projection or a predicate throwing (a null
- * field for example) gives a violation, not an exception.
+ * field for example) gives a violation, with the exception as {@link Violation#cause()} to keep a bug visible.
  *
  * <pre>{@code
  * Validator<Address> address = Validator.of(Address.class)
- *     .rule(Address::street, notBlank(), "street", "must not be blank");
+ *     .rule("street", Address::street, notBlank(), "must not be blank");
  *
  * Validator<Person> person = Validator.of(Person.class)
- *     .rule(Person::firstName, notBlank(), "firstName", "must not be blank")
- *     .nested(Person::address, "address", address);
+ *     .rule("firstName", Person::firstName, notBlank(), "must not be blank")
+ *     .nested("address", Person::address, address);
  * }</pre>
  */
 public final class Validator<T> {
 
     static final String NULL_MESSAGE = "must not be null";
+    static final String READ_FAILURE_MESSAGE = "could not be read";
+    static final String CONDITION_FAILURE_MESSAGE = "condition could not be evaluated";
 
     @FunctionalInterface
     private interface Rule<T> {
@@ -45,7 +47,7 @@ public final class Validator<T> {
     }
 
     /**
-     * Same as {@link #of()}, the type helps the inference: {@code Validator.of(Person.class).rule(Person::name, ...)}.
+     * Same as {@link #of()}, the type helps the inference: {@code Validator.of(Person.class).rule(...)}.
      */
     public static <T> Validator<T> of(Class<T> type) {
         requireNonNull(type, "type");
@@ -59,33 +61,40 @@ public final class Validator<T> {
         requireNonNull(predicate, "predicate");
         requireNonNull(message, "message");
 
-        return with(value -> passes(value, predicate) ? List.of() : List.of(Violation.of("", message)));
+        return with(value -> check("", value, predicate, message));
     }
 
     /**
      * A rule on a field: the predicate is applied on the projection of the object.
      */
-    public <R> Validator<T> rule(Function<? super T, ? extends R> projection,
+    public <R> Validator<T> rule(String path,
+                                 Function<? super T, ? extends R> projection,
                                  Predicate<? super R> predicate,
-                                 String path,
                                  String message) {
+        requireNonNull(path, "path");
         requireNonNull(projection, "projection");
         requireNonNull(predicate, "predicate");
-        requireNonNull(path, "path");
         requireNonNull(message, "message");
 
-        return with(value -> passes(value, v -> predicate.test(projection.apply(v)))
-                ? List.of()
-                : List.of(Violation.of(path, message)));
+        return with(value -> {
+            final R field;
+            try {
+                field = projection.apply(value);
+            } catch (RuntimeException e) {
+                return List.of(new Violation(path, message, null, e));
+            }
+
+            return check(path, field, predicate, message);
+        });
     }
 
     /**
      * Validates a field with its own validator, the violations being prefixed by the path. A null field is skipped:
      * add a {@code notNull()} rule when it's mandatory.
      */
-    public <R> Validator<T> nested(Function<? super T, ? extends R> projection, String path, Validator<R> validator) {
-        requireNonNull(projection, "projection");
+    public <R> Validator<T> nested(String path, Function<? super T, ? extends R> projection, Validator<R> validator) {
         requireNonNull(path, "path");
+        requireNonNull(projection, "projection");
         requireNonNull(validator, "validator");
 
         return with(value -> {
@@ -93,7 +102,7 @@ public final class Validator<T> {
             try {
                 field = projection.apply(value);
             } catch (RuntimeException e) {
-                return List.of(Violation.of(path, readFailure(e)));
+                return List.of(new Violation(path, READ_FAILURE_MESSAGE, null, e));
             }
 
             return field == null ? List.of() : under(path, validator.violationsOf(field));
@@ -102,13 +111,13 @@ public final class Validator<T> {
 
     /**
      * Validates each element of a collection, the violations being prefixed by the path and the index:
-     * {@code lines[2].quantity}. A null collection is skipped, a null element is a violation.
+     * {@code cars[2].brand}. A null collection is skipped, a null element is a violation.
      */
-    public <R> Validator<T> each(Function<? super T, ? extends Iterable<? extends R>> projection,
-                                 String path,
+    public <R> Validator<T> each(String path,
+                                 Function<? super T, ? extends Iterable<? extends R>> projection,
                                  Validator<R> validator) {
-        requireNonNull(projection, "projection");
         requireNonNull(path, "path");
+        requireNonNull(projection, "projection");
         requireNonNull(validator, "validator");
 
         return with(value -> {
@@ -116,7 +125,7 @@ public final class Validator<T> {
             try {
                 elements = projection.apply(value);
             } catch (RuntimeException e) {
-                return List.of(Violation.of(path, readFailure(e)));
+                return List.of(new Violation(path, READ_FAILURE_MESSAGE, null, e));
             }
 
             if (elements == null) {
@@ -134,13 +143,23 @@ public final class Validator<T> {
     }
 
     /**
-     * Applies the validator only when the condition is true.
+     * Applies the validator only when the condition is true. A condition throwing gives a violation: the rules
+     * aren't skipped silently.
      */
     public Validator<T> when(Predicate<? super T> condition, Validator<T> validator) {
         requireNonNull(condition, "condition");
         requireNonNull(validator, "validator");
 
-        return with(value -> passes(value, condition) ? validator.violationsOf(value) : List.of());
+        return with(value -> {
+            final boolean applies;
+            try {
+                applies = condition.test(value);
+            } catch (RuntimeException e) {
+                return List.of(new Violation("", CONDITION_FAILURE_MESSAGE, value, e));
+            }
+
+            return applies ? validator.violationsOf(value) : List.of();
+        });
     }
 
     /**
@@ -182,13 +201,13 @@ public final class Validator<T> {
     }
 
     /**
-     * A predicate throwing means an invalid value: the validation never throws because of the validated object.
+     * A predicate throwing means an invalid value, the exception being kept as the cause of the violation.
      */
-    private static <V> boolean passes(V value, Predicate<? super V> predicate) {
+    private static <V> List<Violation> check(String path, V value, Predicate<? super V> predicate, String message) {
         try {
-            return predicate.test(value);
+            return predicate.test(value) ? List.of() : List.of(Violation.of(path, message, value));
         } catch (RuntimeException e) {
-            return false;
+            return List.of(new Violation(path, message, value, e));
         }
     }
 
@@ -196,9 +215,5 @@ public final class Validator<T> {
         return violations.stream()
                 .map(violation -> violation.under(path))
                 .toList();
-    }
-
-    private static String readFailure(RuntimeException e) {
-        return "could not be read: " + e.getClass().getSimpleName();
     }
 }
