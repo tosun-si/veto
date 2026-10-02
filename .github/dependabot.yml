@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels: [ dependencies, ci ]
+    groups:
+      github-actions:
+        patterns: [ '*' ]
+
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    labels: [ dependencies ]
+    groups:
+      maven-plugins:
+        patterns: [ 'org.apache.maven.plugins:*', 'org.codehaus.mojo:*' ]
+      test-dependencies:
+        patterns: [ 'org.junit:*', 'org.assertj:*' ]
