@@ -1,0 +1,144 @@
+package fr.groupbees.veto;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+
+import static java.util.Objects.requireNonNull;
+
+/**
+ * The result of a validation: {@link Valid} with the value, or {@link Invalid} with all the violations.
+ *
+ * <p>Immutable. The results can be combined with {@link #combine}: all the violations are accumulated, the value is
+ * built only when every result is valid.
+ *
+ * <pre>{@code
+ * switch (validator.validate(person)) {
+ *     case Valid<Person>(var value) -> save(value);
+ *     case Invalid<Person>(var violations) -> badRequest(violations);
+ * }
+ * }</pre>
+ */
+public sealed interface Validation<T> permits Validation.Valid, Validation.Invalid {
+
+    record Valid<T>(T value) implements Validation<T> {
+
+        @Override
+        public List<Violation> violations() {
+            return List.of();
+        }
+    }
+
+    record Invalid<T>(List<Violation> violations) implements Validation<T> {
+
+        public Invalid {
+            violations = List.copyOf(violations);
+
+            if (violations.isEmpty()) {
+                throw new IllegalArgumentException("An invalid result needs at least one violation");
+            }
+        }
+    }
+
+    static <T> Validation<T> valid(T value) {
+        return new Valid<>(value);
+    }
+
+    static <T> Validation<T> invalid(List<Violation> violations) {
+        return new Invalid<>(violations);
+    }
+
+    static <T> Validation<T> invalid(Violation violation) {
+        return new Invalid<>(List.of(violation));
+    }
+
+    /**
+     * The violations, empty when valid.
+     */
+    List<Violation> violations();
+
+    default boolean isValid() {
+        return this instanceof Valid;
+    }
+
+    default <R> Validation<R> map(Function<? super T, ? extends R> mapper) {
+        requireNonNull(mapper, "mapper");
+
+        return switch (this) {
+            case Valid<T>(var value) -> valid(mapper.apply(value));
+            case Invalid<T>(var violations) -> invalid(violations);
+        };
+    }
+
+    /**
+     * Chains a validation depending on the valid value. Not evaluated when invalid: use {@link #combine} to
+     * accumulate the violations of independent validations.
+     */
+    default <R> Validation<R> flatMap(Function<? super T, ? extends Validation<R>> mapper) {
+        requireNonNull(mapper, "mapper");
+
+        return switch (this) {
+            case Valid<T>(var value) -> mapper.apply(value);
+            case Invalid<T>(var violations) -> invalid(violations);
+        };
+    }
+
+    default <R> R fold(Function<? super List<Violation>, ? extends R> onInvalid,
+                       Function<? super T, ? extends R> onValid) {
+        return switch (this) {
+            case Valid<T>(var value) -> onValid.apply(value);
+            case Invalid<T>(var violations) -> onInvalid.apply(violations);
+        };
+    }
+
+    /**
+     * Returns the value, or throws a {@link ValidationException} with all the violations.
+     */
+    default T getOrElseThrow() {
+        return switch (this) {
+            case Valid<T>(var value) -> value;
+            case Invalid<T>(var violations) -> throw new ValidationException(violations);
+        };
+    }
+
+    /**
+     * Combines two independent results: the violations of both are accumulated, the value is built only when both
+     * are valid.
+     */
+    static <A, B, R> Validation<R> combine(Validation<A> first,
+                                           Validation<B> second,
+                                           BiFunction<? super A, ? super B, ? extends R> combiner) {
+        if (first instanceof Valid<A>(var a) && second instanceof Valid<B>(var b)) {
+            return valid(combiner.apply(a, b));
+        }
+
+        return invalid(concat(first.violations(), second.violations()));
+    }
+
+    static <A, B, C, R> Validation<R> combine(Validation<A> first,
+                                              Validation<B> second,
+                                              Validation<C> third,
+                                              Function3<? super A, ? super B, ? super C, ? extends R> combiner) {
+        if (first instanceof Valid<A>(var a) && second instanceof Valid<B>(var b) && third instanceof Valid<C>(var c)) {
+            return valid(combiner.apply(a, b, c));
+        }
+
+        return invalid(concat(first.violations(), second.violations(), third.violations()));
+    }
+
+    @FunctionalInterface
+    interface Function3<A, B, C, R> {
+        R apply(A a, B b, C c);
+    }
+
+    @SafeVarargs
+    private static List<Violation> concat(List<Violation>... violationLists) {
+        var all = new ArrayList<Violation>();
+        for (var violations : violationLists) {
+            all.addAll(violations);
+        }
+
+        return all;
+    }
+}
