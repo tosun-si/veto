@@ -1,0 +1,102 @@
+# Veto
+
+> Veto is an immutable and composable validation library for Java 17+, without runtime dependency
+> (Maven `fr.groupbees:veto`, JPMS module `fr.groupbees.veto`, package `fr.groupbees.veto`). A `Validator<T>` is a
+> fluent chain of rules built on plain `java.util.function.Predicate`s. All the rules are evaluated, and every
+> violation is returned with the path of the invalid field. The result is a sealed `Validation<T>`: `Valid` or
+> `Invalid`.
+
+This file is a condensed reference of the API for AI coding agents. Write code with this API only: don't invent
+methods, and don't mix it with YAVI or Bean Validation (Jakarta) annotations.
+
+## Validator
+
+```java
+import fr.groupbees.veto.Validator;
+import static fr.groupbees.veto.Checks.*;
+
+static final Validator<Person> PERSON = Validator.of(Person.class)
+        .rule("firstName", Person::firstName, notBlank().then(length(1, 50)))   // check: default message
+        .rule("age", Person::age, age -> age >= 18, "must be an adult")           // predicate: message required
+        .rule(person -> !person.firstName().equals(person.lastName()), "names must differ") // object rule, empty path
+        .rule("address", Person::address, notNull())
+        .nested("address", Person::address, address -> address                    // inline rules
+                .rule("street", Address::street, notBlank()))
+        .each("cars", Person::cars, CAR)                                           // or a separate Validator<Car>
+        .when(Person::professional, Validator.of(Person.class)
+                .rule("company", Person::company, notBlank()));
+```
+
+- `Validator.of(Class<T>)` or `Validator.<T>of()` creates an empty validator.
+- `rule(String path, Function<T, R> projection, Check<? super R> check)`: the message is the check's.
+- `rule(String path, Function<T, R> projection, Predicate<? super R> predicate, String message)`.
+- `rule(Check<? super T> check)` and `rule(Predicate<? super T> predicate, String message)`: rules on the object.
+- `nested(path, projection, Validator<R> | UnaryOperator<Validator<R>>)`: a null field is skipped, add a
+  `notNull()` rule when it's mandatory. Paths are prefixed: `address.street`.
+- `each(path, projection, Validator<R> | UnaryOperator<Validator<R>>)`: a null collection is skipped, a null
+  element is a violation. Paths: `cars[1].brand`.
+- `when(Predicate<? super T> condition, Validator<T> validator)`, `and(Validator<T> other)`.
+- The path is ALWAYS the first argument of `rule`, `nested` and `each`.
+- Immutable: every method returns a new validator. Declare validators as `static final` constants and reuse them.
+
+## Checks
+
+`Checks` (static import) returns null-safe `Check`s with a default message: `notNull()`, `isNull()`, `notEmpty()`,
+`notBlank()`, `length(min, max)`, `matches(regex)`, `notEmptyCollection()`, `size(min, max)`, `min(value)`,
+`max(value)`, `between(min, max)`.
+
+```java
+static final Check<String> NO_DIGIT = Check.of(s -> s.chars().noneMatch(Character::isDigit), "must not contain digits");
+
+notBlank().then(NO_DIGIT).then(length(1, 50))      // in order, the message of the first failing check
+notBlank().withMessage("is mandatory")             // replaces the message
+all(notBlank(), not(String::isEmpty))              // Predicate mixing types: the rule needs a message
+any(matches("\\d{5}"), matches("\\d{4}"))          // Predicate: the rule needs a message
+```
+
+- Chain checks with `then`, NOT `and`: `and`/`or` come from `Predicate` and return a plain `Predicate` without a
+  message.
+- `check.require(path, value)` returns the value or throws a `ValidationException`, for record compact
+  constructors: `Email { value = notBlank().then(EMAIL).require("value", value); }`.
+
+## Validation (the result)
+
+```java
+Validation<Person> result = PERSON.validate(person);
+
+result.isValid();
+result.violations();                                // List<Violation>, empty when valid
+result.map(Person::id);
+result.flatMap(person -> OTHER.validate(person.id()));
+result.fold(violations -> badRequest(violations), person -> created(person));
+result.getOrElseThrow();                            // or throws ValidationException(violations)
+PERSON.require(person);                             // validate or throw
+
+Validation.combine(first, second, Address::new);   // 2 or 3 validations, accumulates the violations
+Validation.sequence(listOfValidations);            // Validation<List<T>>
+```
+
+Java 21+ only, pattern matching (the compiler checks that both cases are handled):
+
+```java
+switch (result) {
+    case Valid<Person>(var person) -> save(person);
+    case Invalid<Person>(var violations) -> badRequest(violations);
+}
+```
+
+On Java 17, use `fold`, `map` or `getOrElseThrow` instead of the switch.
+
+## Violation
+
+`record Violation(String path, String message, Object rejectedValue, Throwable cause)`:
+
+- `path`: empty for the object itself;
+- `message`: can also be a translation key;
+- `rejectedValue`: not in `toString()`, which is `path: message`;
+- `cause` / `failure()`: the exception when the rule threw. The validation never throws because of the validated
+  object.
+
+## Links
+
+- [README](https://github.com/tosun-si/veto/blob/main/README.md): full documentation and examples
