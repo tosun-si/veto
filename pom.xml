@@ -11,6 +11,15 @@
 
     <name>Veto</name>
     <description>Immutable and composable validation for Java 17+, without dependencies.</description>
+    <url>https://github.com/tosun-si/veto</url>
+
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
 
     <properties>
         <maven.compiler.release>17</maven.compiler.release>

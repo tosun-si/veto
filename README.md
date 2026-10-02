@@ -214,4 +214,4 @@ for example, gives a violation, with the exception as `cause` so a bug in a rule
 
 ## License
 
-MIT
+[Apache License 2.0](LICENSE)
