@@ -1,6 +1,8 @@
 package fr.groupbees.veto;
 
 import fr.groupbees.veto.Fixtures.Address;
+import fr.groupbees.veto.Fixtures.Car;
+import fr.groupbees.veto.Fixtures.Driver;
 import fr.groupbees.veto.Fixtures.Order;
 import fr.groupbees.veto.Fixtures.OrderLine;
 import fr.groupbees.veto.Fixtures.Person;
@@ -12,6 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static fr.groupbees.veto.Checks.between;
+import static fr.groupbees.veto.Checks.length;
 import static fr.groupbees.veto.Checks.matches;
 import static fr.groupbees.veto.Checks.min;
 import static fr.groupbees.veto.Checks.notBlank;
@@ -330,5 +333,95 @@ class ValidatorTest {
 
         // Then.
         assertThat(response).isEqualTo("400 [firstName: must not be blank]");
+    }
+
+    @Test
+    void givenRulesWithChecks_whenValidate_thenTheDefaultMessagesOfTheChecks() {
+        // Given: no message, the one of the first failing check.
+        var validator = Validator.of(Person.class)
+                .rule("firstName", Person::firstName, notBlank().then(length(1, 10)))
+                .rule("age", Person::age, between(0, 150))
+                .rule("address", Person::address, notNull());
+
+        // When.
+        var result = validator.validate(new Person("Zlatan Ibrahimovic", "Ibrahimovic", 200, null));
+
+        // Then.
+        assertThat(messages(result)).containsExactly(
+                "firstName: must have between 1 and 10 characters",
+                "age: must be between 0 and 150",
+                "address: must not be null");
+    }
+
+    @Test
+    void givenRuleWithCheckAndProjectionThrowing_whenValidate_thenTheMessageOfTheCheckWithTheCause() {
+        // Given.
+        var validator = Validator.of(Person.class)
+                .rule("address.street", person -> person.address().street(), notBlank());
+
+        // When.
+        var result = validator.validate(new Person("Zlatan", "Ibrahimovic", 45, null));
+
+        // Then.
+        assertThat(messages(result)).containsExactly("address.street: must not be blank");
+        assertThat(result.violations().getFirst().failure()).containsInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void givenCheckOnTheObject_whenValidate_thenViolationWithTheMessageOfTheCheck() {
+        // Given.
+        record Period(int start, int end) {
+        }
+
+        var periodValidator = Validator.of(Period.class)
+                .rule(Check.of(period -> period.start() <= period.end(), "start must be before end"));
+
+        // When.
+        var result = periodValidator.validate(new Period(10, 1));
+
+        // Then.
+        assertThat(messages(result)).containsExactly("start must be before end");
+    }
+
+    @Test
+    void givenInlineRulesForNestedAndEach_whenValidate_thenSameResultAsSeparateValidators() {
+        // Given: the rules of the address and of each car written inline, in the fluent chain.
+        var inline = Validator.of(Driver.class)
+                .rule("name", Driver::name, notBlank())
+                .nested("address", Driver::address, address -> address
+                        .rule("street", Address::street, notBlank()))
+                .each("cars", Driver::cars, car -> car
+                        .rule("brand", Car::brand, notBlank())
+                        .rule("year", Car::year, min(1950)));
+
+        var separate = Validator.of(Driver.class)
+                .rule("name", Driver::name, notBlank())
+                .nested("address", Driver::address, Validator.of(Address.class)
+                        .rule("street", Address::street, notBlank()))
+                .each("cars", Driver::cars, Validator.of(Car.class)
+                        .rule("brand", Car::brand, notBlank())
+                        .rule("year", Car::year, min(1950)));
+
+        var driver = new Driver("Zlatan", new Address("", "75001"), List.of(
+                new Car("Ferrari", 2020),
+                new Car("", 1900)));
+
+        // When.
+        var inlineResult = inline.validate(driver);
+        var separateResult = separate.validate(driver);
+
+        // Then.
+        assertThat(messages(inlineResult)).containsExactly(
+                "address.street: must not be blank",
+                "cars[1].brand: must not be blank",
+                "cars[1].year: must be greater than or equal to 1950");
+        assertThat(inlineResult.violations()).isEqualTo(separateResult.violations());
+    }
+
+    @Test
+    void givenInlineRulesReturningNull_whenDefiningTheValidator_thenNullPointerException() {
+        org.assertj.core.api.Assertions.assertThatNullPointerException()
+                .isThrownBy(() -> Validator.of(Driver.class).each("cars", Driver::cars, car -> null))
+                .withMessage("the inline rules must return a validator");
     }
 }

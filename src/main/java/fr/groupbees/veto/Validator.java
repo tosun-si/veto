@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 import static java.util.Objects.requireNonNull;
 
@@ -18,11 +19,14 @@ import static java.util.Objects.requireNonNull;
  *
  * <pre>{@code
  * Validator<Address> address = Validator.of(Address.class)
- *     .rule("street", Address::street, notBlank(), "must not be blank");
+ *     .rule("street", Address::street, notBlank());
  *
  * Validator<Person> person = Validator.of(Person.class)
- *     .rule("firstName", Person::firstName, notBlank(), "must not be blank")
- *     .nested("address", Person::address, address);
+ *     .rule("firstName", Person::firstName, notBlank().then(length(1, 50)))
+ *     .rule("age", Person::age, age -> age >= 18, "must be an adult")
+ *     .nested("address", Person::address, address)
+ *     .each("cars", Person::cars, car -> car
+ *         .rule("brand", Car::brand, notBlank()));
  * }</pre>
  */
 public final class Validator<T> {
@@ -62,6 +66,36 @@ public final class Validator<T> {
         requireNonNull(message, "message");
 
         return with(value -> check("", value, predicate, message));
+    }
+
+    /**
+     * A rule on the object itself with a check, the message being the one of the check.
+     */
+    public Validator<T> rule(Check<? super T> check) {
+        requireNonNull(check, "check");
+
+        return with(value -> check.violation("", value).stream().toList());
+    }
+
+    /**
+     * A rule on a field with a check, the message being the one of the first failing check:
+     * {@code rule("firstName", Person::firstName, notBlank().then(length(1, 50)))}.
+     */
+    public <R> Validator<T> rule(String path, Function<? super T, ? extends R> projection, Check<? super R> check) {
+        requireNonNull(path, "path");
+        requireNonNull(projection, "projection");
+        requireNonNull(check, "check");
+
+        return with(value -> {
+            final R field;
+            try {
+                field = projection.apply(value);
+            } catch (RuntimeException e) {
+                return List.of(new Violation(path, check.message(), null, e));
+            }
+
+            return check.violation(path, field).stream().toList();
+        });
     }
 
     /**
@@ -110,6 +144,17 @@ public final class Validator<T> {
     }
 
     /**
+     * Same as {@link #nested(String, Function, Validator)}, with the rules of the field written inline:
+     * {@code nested("address", Person::address, address -> address.rule("street", Address::street, notBlank()))}.
+     */
+    public <R> Validator<T> nested(String path,
+                                   Function<? super T, ? extends R> projection,
+                                   UnaryOperator<Validator<R>> rules) {
+        requireNonNull(rules, "rules");
+        return nested(path, projection, built(rules));
+    }
+
+    /**
      * Validates each element of a collection, the violations being prefixed by the path and the index:
      * {@code cars[2].brand}. A null collection is skipped, a null element is a violation.
      */
@@ -140,6 +185,17 @@ public final class Validator<T> {
 
             return violations;
         });
+    }
+
+    /**
+     * Same as {@link #each(String, Function, Validator)}, with the rules of the elements written inline:
+     * {@code each("cars", Person::cars, car -> car.rule("brand", Car::brand, notBlank()))}.
+     */
+    public <R> Validator<T> each(String path,
+                                 Function<? super T, ? extends Iterable<? extends R>> projection,
+                                 UnaryOperator<Validator<R>> rules) {
+        requireNonNull(rules, "rules");
+        return each(path, projection, built(rules));
     }
 
     /**
@@ -191,6 +247,13 @@ public final class Validator<T> {
         return rules.stream()
                 .flatMap(rule -> rule.check(value).stream())
                 .toList();
+    }
+
+    /**
+     * Builds the inline rules once, when the validator is defined, not at each validation.
+     */
+    private static <R> Validator<R> built(UnaryOperator<Validator<R>> rules) {
+        return requireNonNull(rules.apply(Validator.of()), "the inline rules must return a validator");
     }
 
     private Validator<T> with(Rule<T> rule) {

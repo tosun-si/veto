@@ -13,6 +13,12 @@ final class Fixtures {
     record Person(String firstName, String lastName, int age, Address address) {
     }
 
+    record Car(String brand, int year) {
+    }
+
+    record Driver(String name, Address address, List<Car> cars) {
+    }
+
     record OrderLine(String product, int quantity) {
     }
 
