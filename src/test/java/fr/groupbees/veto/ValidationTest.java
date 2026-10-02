@@ -127,4 +127,55 @@ class ValidationTest {
     void givenNoViolation_whenInvalid_thenIllegalArgumentException() {
         assertThatThrownBy(() -> Validation.invalid(List.of())).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void givenAllValid_whenSequence_thenValidWithAllTheValuesInOrder() {
+        // Given.
+        var street = Validator.<String>of().rule(notBlank());
+
+        // When.
+        var result = Validation.sequence(List.of(street.validate("a"), street.validate("b"), street.validate("c")));
+
+        // Then.
+        assertThat(result).isEqualTo(new Valid<>(List.of("a", "b", "c")));
+    }
+
+    @Test
+    void givenSomeInvalid_whenSequence_thenViolationsOfAllTheInvalidOnes() {
+        // Given.
+        List<Validation<String>> validations = List.of(
+                Validation.valid("a"),
+                Validation.invalid(STREET),
+                Validation.valid("c"),
+                Validation.invalid(ZIP_CODE));
+
+        // When.
+        var result = Validation.sequence(validations);
+
+        // Then.
+        assertThat(result.violations()).containsExactly(STREET, ZIP_CODE);
+    }
+
+    @Test
+    void givenNoValidation_whenSequence_thenValidEmptyList() {
+        assertThat(Validation.sequence(List.<Validation<String>>of())).isEqualTo(new Valid<>(List.of()));
+    }
+
+    @Test
+    void givenValidWithANullValue_whenSequence_thenNullKeptInTheList() {
+        // When.
+        var result = Validation.sequence(List.of(Validation.<String>valid(null), Validation.valid("b")));
+
+        // Then.
+        assertThat(result.getOrElseThrow()).containsExactly(null, "b");
+    }
+
+    @Test
+    void givenSequenceResult_whenModifyingTheList_thenUnsupportedOperationException() {
+        // When.
+        var values = Validation.sequence(List.of(Validation.valid("a"))).getOrElseThrow();
+
+        // Then.
+        assertThatThrownBy(() -> values.add("b")).isInstanceOf(UnsupportedOperationException.class);
+    }
 }

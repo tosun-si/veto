@@ -23,6 +23,7 @@ import static fr.groupbees.veto.Checks.notNull;
 import static fr.groupbees.veto.Fixtures.validAddress;
 import static fr.groupbees.veto.Fixtures.validPerson;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ValidatorTest {
 
@@ -423,5 +424,25 @@ class ValidatorTest {
         org.assertj.core.api.Assertions.assertThatNullPointerException()
                 .isThrownBy(() -> Validator.of(Driver.class).each("cars", Driver::cars, car -> null))
                 .withMessage("the inline rules must return a validator");
+    }
+
+    @Test
+    void givenValidObject_whenRequire_thenTheSameObject() {
+        // Given.
+        var person = validPerson();
+
+        // When / Then.
+        assertThat(PERSON_VALIDATOR.require(person)).isSameAs(person);
+    }
+
+    @Test
+    void givenInvalidObject_whenRequire_thenValidationExceptionWithAllTheViolations() {
+        // Given.
+        var person = new Person("", "", 45, validAddress());
+
+        // When / Then.
+        assertThatThrownBy(() -> PERSON_VALIDATOR.require(person))
+                .isInstanceOfSatisfying(ValidationException.class, e -> assertThat(e.violations())
+                        .extracting(Violation::path).containsExactly("firstName", "lastName"));
     }
 }

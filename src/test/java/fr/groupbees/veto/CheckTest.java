@@ -3,6 +3,7 @@ package fr.groupbees.veto;
 import org.junit.jupiter.api.Test;
 
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 import static fr.groupbees.veto.Checks.between;
 import static fr.groupbees.veto.Checks.length;
@@ -13,6 +14,7 @@ import static fr.groupbees.veto.Checks.notBlank;
 import static fr.groupbees.veto.Checks.notNull;
 import static fr.groupbees.veto.Checks.size;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CheckTest {
 
@@ -95,5 +97,31 @@ class CheckTest {
         assertThat(predicate).isNotInstanceOf(Check.class);
         assertThat(predicate.test("Ibra")).isTrue();
         assertThat(predicate.test("Zlatan")).isFalse();
+    }
+
+    record Email(String value) {
+        private static final Check<String> EMAIL = Check.of(
+                value -> Pattern.matches("[^@\\s]+@[^@\\s]+", value), "must be an email");
+
+        Email {
+            value = notBlank().then(EMAIL).require("value", value.strip());
+        }
+    }
+
+    @Test
+    void givenValidValue_whenRequireInARecordConstructor_thenRecordBuiltWithTheValue() {
+        // When.
+        var email = new Email("  zlatan@psg.fr ");
+
+        // Then: the value keeps its String type, even with a CharSequence check first.
+        assertThat(email.value()).isEqualTo("zlatan@psg.fr");
+    }
+
+    @Test
+    void givenInvalidValue_whenRequireInARecordConstructor_thenValidationExceptionWithTheViolation() {
+        assertThatThrownBy(() -> new Email("zlatan"))
+                .isInstanceOfSatisfying(ValidationException.class, e -> assertThat(e.violations())
+                        .containsExactly(Violation.of("value", "must be an email", "zlatan")))
+                .hasMessage("Validation failed: [value: must be an email]");
     }
 }

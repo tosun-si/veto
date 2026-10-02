@@ -67,6 +67,29 @@ public final class Check<T> implements Predicate<T> {
     }
 
     /**
+     * Returns the value when it passes, throws a {@link ValidationException} with the violation otherwise. For the
+     * compact constructors of the records:
+     *
+     * <pre>{@code
+     * record Email(String value) {
+     *     Email { value = notBlank().then(EMAIL).require("value", value); }
+     * }
+     * }</pre>
+     *
+     * The value keeps its type: {@code notBlank()} is a {@code Check<CharSequence>}, the result is a {@code String}.
+     */
+    public <V extends T> V require(String path, V value) {
+        requireNonNull(path, "path");
+
+        var violation = violation(path, value);
+        if (violation.isPresent()) {
+            throw new ValidationException(List.of(violation.get()));
+        }
+
+        return value;
+    }
+
+    /**
      * The message of the check, the one of its first step when combined.
      */
     public String message() {

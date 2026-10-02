@@ -1,6 +1,7 @@
 package fr.groupbees.veto;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -125,6 +126,30 @@ public sealed interface Validation<T> permits Validation.Valid, Validation.Inval
         }
 
         return invalid(concat(first.violations(), second.violations(), third.violations()));
+    }
+
+    /**
+     * Turns a list of validations into a validation of the list: valid with all the values when they're all valid,
+     * invalid with the violations of all of them otherwise. The paths are unchanged: to get the index of the
+     * elements in the paths ({@code [2].name}), validate the list with {@link Validator#each}.
+     *
+     * <pre>{@code
+     * Validation<List<Person>> people = Validation.sequence(rows.stream().map(PERSON::validate).toList());
+     * }</pre>
+     */
+    static <T> Validation<List<T>> sequence(Iterable<? extends Validation<? extends T>> validations) {
+        requireNonNull(validations, "validations");
+
+        var values = new ArrayList<T>();
+        var violations = new ArrayList<Violation>();
+        for (Validation<? extends T> validation : validations) {
+            switch (validation) {
+                case Valid<? extends T>(var value) -> values.add(value);
+                case Invalid<? extends T>(var elementViolations) -> violations.addAll(elementViolations);
+            }
+        }
+
+        return violations.isEmpty() ? valid(Collections.unmodifiableList(values)) : invalid(violations);
     }
 
     @FunctionalInterface

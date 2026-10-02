@@ -239,6 +239,15 @@ public final class Validator<T> {
         return violations.isEmpty() ? Validation.valid(value) : Validation.invalid(violations);
     }
 
+    /**
+     * Returns the value when valid, throws a {@link ValidationException} with all the violations otherwise. For the
+     * places where an invalid value must stop the processing: {@code var person = PERSON.require(request.person());}.
+     * To validate in a record constructor, the object isn't built yet: use {@link Check#require} on the fields.
+     */
+    public T require(T value) {
+        return validate(value).getOrElseThrow();
+    }
+
     private List<Violation> violationsOf(T value) {
         if (value == null) {
             return List.of(Violation.of("", NULL_MESSAGE));

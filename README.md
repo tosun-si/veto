@@ -146,6 +146,9 @@ result.fold(violations -> badRequest(violations), person -> created(person));
 result.getOrElseThrow();                               // the value, or a ValidationException with all the violations
 ```
 
+A `switch` on the result must handle both cases: forgetting `Invalid` is a compilation error ("the switch expression
+does not cover all possible input values"), not a bug found in production. No checked exception is involved.
+
 `Validation.combine` accumulates the violations of independent validations and builds a value only when all of them
 are valid, the applicative style:
 
@@ -154,6 +157,33 @@ Validation<Address> address = Validation.combine(
         STREET.validate(street),
         ZIP_CODE.validate(zipCode),
         Address::new);
+```
+
+`Validation.sequence` turns a list of validations into a validation of the list, with the violations of all the
+invalid ones:
+
+```java
+Validation<List<Person>> people = Validation.sequence(rows.stream().map(PERSON::validate).toList());
+```
+
+## Require: validate or throw
+
+`require` returns the value when valid and throws a `ValidationException` with the violations otherwise, for the
+places where an invalid value must stop the processing.
+
+```java
+var person = PERSON.require(request.person());
+```
+
+In the compact constructor of a record, a check makes the invalid instances impossible to build. The value keeps its
+type:
+
+```java
+record Email(String value) {
+    Email {
+        value = notBlank().then(EMAIL_FORMAT).require("value", value.strip());
+    }
+}
 ```
 
 ## Violations
@@ -175,7 +205,8 @@ for example, gives a violation, with the exception as `cause` so a bug in a rule
 - **[YAVI](https://github.com/making/yavi)** is a mature functional validator, broader than Veto: i18n messages,
   arguments validation, Kotlin DSL, Spring integration. Choose it if you need these features today.
 - **Veto** makes different choices:
-  - Java 21 native: a sealed result and record patterns, so the compiler checks that both cases are handled;
+  - Java 21 native: a sealed result and record patterns, so a `switch` on the result that forgets a case doesn't
+    compile;
   - the extension point is a plain `Predicate`: your own predicates are first class, there is no constraint DSL to
     learn;
   - a small API, readable in a few minutes, and no dependency.
