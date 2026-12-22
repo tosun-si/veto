@@ -1,5 +1,10 @@
 # Veto
 
+[![CI](https://github.com/tosun-si/veto/actions/workflows/ci.yml/badge.svg)](https://github.com/tosun-si/veto/actions/workflows/ci.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/fr.groupbees/veto)](https://central.sonatype.com/artifact/fr.groupbees/veto)
+[![Java 17+](https://img.shields.io/badge/Java-17%2B-blue)](#installation)
+[![License](https://img.shields.io/github/license/tosun-si/veto)](LICENSE)
+
 **Immutable and composable validation for Java 17+, without dependencies.**
 
 Veto validates your objects with a fluent chain of rules built on plain `java.util.function.Predicate`s. All the
