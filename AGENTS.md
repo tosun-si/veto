@@ -25,7 +25,7 @@
 - **`Check.then`, not `and`**: a generic `and(Check)` is ambiguous with `Predicate.and` for the compiler. Don't rename it back.
 - **README snippets must compile** against the library: compile and run them before changing the README.
 - **Positioning vs YAVI stays honest**: YAVI is broader (i18n, Kotlin, Spring) and is recommended for these needs; Veto's case is modern Java, plain `Predicate`s and a small API.
-- **Release**: an annotated tag `vX.Y.Z` on `main` runs `release.yml` (Maven Central through the `release` profile, then the GitHub Release). The tag must match the pom version, so the release-prep PR sets it; after the release, the pom moves to the next `-SNAPSHOT`. Secrets are in the `veto_ci_cd` environment.
+- **Release**: an annotated tag `vX.Y.Z` on `main` runs `release.yml` (Maven Central through the `release` profile, then the GitHub Release). The tag must match the pom version, so the release-prep PR sets it. No `-SNAPSHOT`: `main` keeps the last released version until the next release-prep PR. Secrets are in the `veto_ci_cd` environment.
 - **Pre-1.0 (0.x)**: the API can still change; from 1.0, backward compatible outside a major version.
 <!-- agents-md-manager:end -->
 
