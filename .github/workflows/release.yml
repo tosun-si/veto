@@ -41,6 +41,23 @@ jobs:
             exit 1
           fi
 
+      # A secret set without a value is stored empty: fail before publishing anything.
+      - name: Check that the publication secrets are set
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          GPG_PRIVATE_KEY: ${{ secrets.OSSRH_GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.OSSRH_GPG_PASSPHRASE }}
+        run: |
+          missing=0
+          for name in CENTRAL_USERNAME CENTRAL_PASSWORD GPG_PRIVATE_KEY MAVEN_GPG_PASSPHRASE; do
+            if [ -z "${!name}" ]; then
+              echo "::error::${name} is empty in the veto_ci_cd environment"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
       - name: Import the GPG key
         env:
           GPG_PRIVATE_KEY: ${{ secrets.OSSRH_GPG_PRIVATE_KEY }}
